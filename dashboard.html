@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - FlowParking</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        background: '#0B0F19',
+                        surface: '#1A2235',
+                        primary: '#3B82F6',
+                        secondary: '#10B981',
+                        accent: '#8B5CF6',
+                    },
+                    fontFamily: { sans: ['Inter', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    
+    <link rel="stylesheet" href="css/style.css">
+    
+    <!-- TensorFlow.js and Teachable Machine -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-background text-white antialiased">
+    <!-- Navbar -->
+    <nav class="bg-surface/80 border-b border-white/10 sticky top-0 z-50 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <a href="index.html" class="text-gray-400 hover:text-white p-2 bg-white/5 rounded-lg transition-colors">
+                    <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                </a>
+                <div class="flex items-center gap-2">
+                    <i data-lucide="car" class="w-6 h-6 text-primary"></i>
+                    <span class="font-bold text-xl tracking-tight hidden sm:block">Flow<span class="text-primary">Parking</span> Dashboard</span>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button onclick="document.getElementById('feedbackModal').classList.remove('hidden')" class="flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors bg-white/5 px-3 py-1.5 rounded-lg border border-white/10 hover:border-white/20">
+                    <i data-lucide="flag" class="w-4 h-4"></i> <span class="hidden sm:inline">Kirim Feedback</span>
+                </button>
+                <button onclick="openFeedbackList()" class="flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors bg-white/5 px-3 py-1.5 rounded-lg border border-white/10 hover:border-white/20">
+                    <i data-lucide="inbox" class="w-4 h-4"></i> <span class="hidden sm:inline">Lihat Feedback</span>
+                    <span id="feedback-badge" class="hidden bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center">0</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10">
+        <!-- Stats Panel -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <div class="glass-panel p-4 flex flex-col items-center justify-center text-center">
+                <p class="text-gray-400 text-sm font-medium mb-1">Total Slot</p>
+                <span id="stat-total" class="text-3xl font-bold text-white">14</span>
+            </div>
+            <div class="glass-panel p-4 flex flex-col items-center justify-center text-center">
+                <p class="text-gray-400 text-sm font-medium mb-1">Kosong</p>
+                <span id="stat-empty" class="text-3xl font-bold text-green-400">14</span>
+            </div>
+            <div class="glass-panel p-4 flex flex-col items-center justify-center text-center">
+                <p class="text-gray-400 text-sm font-medium mb-1">Terisi</p>
+                <span id="stat-occupied" class="text-3xl font-bold text-red-400">0</span>
+            </div>
+            <div class="glass-panel p-4 flex flex-col items-center justify-center text-center">
+                <p class="text-gray-400 text-sm font-medium mb-1">Okupansi</p>
+                <span id="stat-occupancy" class="text-3xl font-bold text-green-400">0%</span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Left Column: Camera & Grid -->
+            <div class="lg:col-span-2 flex flex-col gap-6">
+                <!-- Webcam Preview -->
+                <div class="glass-panel p-4 flex flex-col h-[400px]">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-semibold text-lg flex items-center gap-2">
+                            <i data-lucide="camera" class="w-5 h-5 text-primary"></i> Live Vision
+                        </h3>
+                        <div class="flex items-center gap-2 text-xs">
+                            <span class="relative flex h-3 w-3">
+                                <span id="model-status-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 bg-yellow-400"></span>
+                                <span id="model-status-dot" class="relative inline-flex rounded-full h-3 w-3 bg-yellow-500"></span>
+                            </span>
+                            <span id="model-status-text" class="text-gray-300">Loading Model...</span>
+                        </div>
+                    </div>
+                    
+                    <div class="relative flex-grow bg-black/50 rounded-xl overflow-hidden flex items-center justify-center border border-white/5">
+                        <video id="webcam-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                        
+                        <!-- Overlay Grid visual -->
+                        <div id="webcam-overlay" class="absolute inset-0 pointer-events-none opacity-20 border-2 border-primary/50 hidden">
+                            <div class="w-full h-full grid grid-cols-7 grid-rows-2 gap-1 p-2">
+                                <!-- 14 slots generated by JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Parking Map -->
+                <div class="glass-panel p-6 relative">
+                    <h3 class="font-semibold text-lg mb-6 border-b border-white/10 pb-2 flex items-center justify-between">
+                        <span>Peta Navigasi Parkir</span>
+                        <span class="text-xs font-normal text-gray-400">Layout: 2 Baris x 7 Kolom (Landscape)</span>
+                    </h3>
+                    
+                    <!-- Map Container -->
+                    <div id="map-container" class="relative w-full max-w-2xl mx-auto aspect-video bg-surface/30 rounded-xl border border-white/5 p-4 flex flex-col justify-between">
+                        <!-- SVG Layer for Routes -->
+                        <svg id="route-layer" class="absolute inset-0 w-full h-full pointer-events-none z-10" style="filter: drop-shadow(0 0 4px currentColor);"></svg>
+
+                        <!-- Top Driveway & Lobby -->
+                        <div class="flex items-center justify-center relative z-0 h-10 mb-4">
+                            <div id="loc-lobby" class="w-1/3 h-full bg-accent/20 border border-accent/50 rounded-lg flex items-center justify-center gap-2 text-accent font-bold">
+                                <i data-lucide="building-2" class="w-4 h-4"></i> LIFT / LOBBY
+                            </div>
+                            <div class="absolute inset-x-0 bottom-0 h-0 border-b-2 border-dashed border-gray-600 -z-10 opacity-50"></div>
+                        </div>
+
+                        <!-- Parking Rows -->
+                        <div class="flex-grow flex items-center relative z-0 px-8 py-2">
+                            <!-- Left Driveway line -->
+                            <div class="absolute left-4 inset-y-0 w-0 border-l-2 border-dashed border-gray-600 -z-10 opacity-50"></div>
+                            <!-- Right Driveway line -->
+                            <div class="absolute right-4 inset-y-0 w-0 border-r-2 border-dashed border-gray-600 -z-10 opacity-50"></div>
+
+                            <div class="w-full flex flex-col gap-3">
+                                <!-- Row 1 -->
+                                <div id="row-1" class="grid grid-cols-7 gap-2 h-20"></div>
+                                <!-- Dividing Wall/Line -->
+                                <div class="h-1.5 bg-surface border border-white/10 rounded-full w-full shadow-inner"></div>
+                                <!-- Row 2 -->
+                                <div id="row-2" class="grid grid-cols-7 gap-2 h-20"></div>
+                            </div>
+                        </div>
+
+                        <!-- Bottom Driveway, Entrance & Exit -->
+                        <div class="flex justify-between items-end relative z-0 h-10 mt-4">
+                            <div class="absolute inset-x-0 top-0 h-0 border-b-2 border-dashed border-gray-600 -z-10 opacity-50"></div>
+                            <div id="loc-entrance" class="w-16 h-8 bg-primary/20 border border-primary/50 rounded flex items-center justify-center text-primary font-bold text-xs relative top-2">
+                                IN <i data-lucide="arrow-right" class="w-3 h-3 ml-1"></i>
+                            </div>
+                            <div id="loc-exit" class="w-16 h-8 bg-secondary/20 border border-secondary/50 rounded flex items-center justify-center text-secondary font-bold text-xs relative top-2">
+                                OUT <i data-lucide="arrow-right" class="w-3 h-3 ml-1"></i>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Legend -->
+                    <div class="flex flex-wrap items-center justify-center gap-6 mt-8 pt-4 border-t border-white/10 text-sm text-gray-300">
+                        <div class="flex items-center gap-2">
+                            <div class="w-4 h-4 rounded bg-green-500/20 border border-green-500"></div><span>Kosong</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div class="w-4 h-4 rounded bg-red-500/20 border border-red-500"></div><span>Terisi</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div class="w-4 h-4 rounded bg-yellow-500/20 border border-yellow-500"></div><span>Proses</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Recommendation & Chat -->
+            <div class="flex flex-col gap-6">
+                <!-- Recommendation Panel -->
+                <div class="glass-panel p-6">
+                    <h3 class="font-semibold text-lg mb-4 flex items-center gap-2 border-b border-white/10 pb-2">
+                        <i data-lucide="lightbulb" class="w-5 h-5 text-yellow-400"></i> Rekomendasi Cerdas
+                    </h3>
+                    <div class="mb-4">
+                        <label class="text-sm text-gray-400 mb-2 block">Pilih Preferensi Anda:</label>
+                        <div class="flex flex-wrap gap-2" id="pref-buttons">
+                            <button class="pref-btn active px-3 py-1.5 rounded-full text-xs transition-all bg-primary text-white border-primary border">Dekat Pintu Masuk</button>
+                            <button class="pref-btn px-3 py-1.5 rounded-full text-xs transition-all bg-surface/50 border-white/10 border text-gray-400 hover:text-white">Dekat Pintu Keluar</button>
+                            <button class="pref-btn px-3 py-1.5 rounded-full text-xs transition-all bg-surface/50 border-white/10 border text-gray-400 hover:text-white">Dekat Lift</button>
+                        </div>
+                    </div>
+                    <button id="btn-recommend" class="w-full py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm font-medium transition-colors mb-4">
+                        Dapatkan Rekomendasi
+                    </button>
+                    <div id="recommendation-result" class="hidden p-4 bg-primary/10 border border-primary/20 rounded-xl">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+
+                <!-- AI Chat -->
+                <div class="glass-panel flex flex-col h-[500px]">
+                    <div class="p-4 border-b border-white/10 flex items-center gap-3 bg-surface/50 rounded-t-2xl">
+                        <div class="p-2 bg-primary/20 rounded-lg">
+                            <i data-lucide="bot" class="w-5 h-5 text-primary"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-semibold">Gemini AI Assistant</h3>
+                            <p class="text-xs text-gray-400">Tanya seputar ketersediaan parkir</p>
+                        </div>
+                    </div>
+                    <div id="chat-messages" class="flex-grow p-4 overflow-y-auto flex flex-col gap-4">
+                        <!-- Messages -->
+                        <div class="flex gap-3 flex-row">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 bg-primary/20 text-primary">
+                                <i data-lucide="bot" class="w-4 h-4"></i>
+                            </div>
+                            <div class="max-w-[80%] rounded-2xl p-3 text-sm bg-surface border border-white/10 text-gray-200 rounded-tl-none">
+                                Halo! Saya AI Assistant FlowParking. Ada yang bisa saya bantu terkait parkir hari ini?
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-4 border-t border-white/10 bg-surface/30 rounded-b-2xl">
+                        <form id="chat-form" class="flex gap-2">
+                            <input type="text" id="chat-input" placeholder="Ketik pertanyaan Anda..." class="flex-grow bg-surface border border-white/10 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-primary/50 transition-colors">
+                            <button type="submit" id="chat-submit" class="bg-primary hover:bg-blue-600 text-white p-2 rounded-xl transition-colors flex items-center justify-center disabled:opacity-50">
+                                <i data-lucide="send" class="w-5 h-5"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Feedback Modal -->
+    <div id="feedbackModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-md p-6 relative">
+            <h3 class="text-xl font-bold mb-4 flex items-center gap-2"><i data-lucide="flag" class="w-5 h-5 text-primary"></i> Kirim Feedback</h3>
+            <div class="space-y-4">
+               <div>
+                   <label class="block text-sm text-gray-400 mb-1">Nama (Opsional)</label>
+                   <input id="feedback-name" type="text" placeholder="Anonim" class="w-full bg-surface border border-white/10 rounded-lg p-2 text-white focus:outline-none focus:border-primary">
+               </div>
+               <div>
+                   <label class="block text-sm text-gray-400 mb-1">Jenis Masalah</label>
+                   <select id="feedback-type" class="w-full bg-surface border border-white/10 rounded-lg p-2 text-white focus:outline-none focus:border-primary">
+                      <option>Status parkir salah (Kosong padahal isi)</option>
+                      <option>Kamera gagal membaca</option>
+                      <option>Saran / Pujian</option>
+                      <option>Lainnya</option>
+                   </select>
+               </div>
+               <div>
+                   <label class="block text-sm text-gray-400 mb-1">Deskripsi</label>
+                   <textarea id="feedback-desc" class="w-full bg-surface border border-white/10 rounded-lg p-2 text-white h-24 focus:outline-none focus:border-primary" placeholder="Jelaskan feedback Anda..."></textarea>
+               </div>
+               <div class="flex justify-end gap-3 mt-6">
+                   <button onclick="document.getElementById('feedbackModal').classList.add('hidden')" class="px-4 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors">Batal</button>
+                   <button onclick="submitFeedback()" class="px-4 py-2 bg-primary hover:bg-blue-600 rounded-lg text-white font-medium">Kirim</button>
+               </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Feedback List Modal (Owner View) -->
+    <div id="feedbackListModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-lg p-6 relative max-h-[80vh] flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-bold flex items-center gap-2"><i data-lucide="inbox" class="w-5 h-5 text-accent"></i> Daftar Feedback</h3>
+                <div class="flex items-center gap-2">
+                    <button onclick="clearAllFeedback()" class="text-xs text-red-400 hover:text-red-300 transition-colors px-2 py-1 rounded border border-red-500/20 hover:bg-red-500/10">Hapus Semua</button>
+                    <button onclick="document.getElementById('feedbackListModal').classList.add('hidden')" class="text-gray-400 hover:text-white transition-colors">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="feedback-list-container" class="flex-grow overflow-y-auto space-y-3 pr-1" style="max-height: 55vh;">
+                <p class="text-sm text-gray-500 text-center py-8">Belum ada feedback.</p>
+            </div>
+        </div>
+    </div>
+    <!-- Confirmation Modal -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeConfirmModal()"></div>
+        <div class="glass-panel p-6 w-full max-w-sm relative animate-fade-in-up">
+            <div class="flex items-center gap-3 mb-4">
+                <div id="confirm-icon-bg" class="w-10 h-10 rounded-full flex items-center justify-center bg-primary">
+                    <i id="confirm-icon" data-lucide="car" class="w-5 h-5 text-white"></i>
+                </div>
+                <h3 id="confirm-title" class="text-lg font-bold text-white">Konfirmasi</h3>
+            </div>
+            
+            <p id="confirm-desc" class="text-sm text-gray-300 mb-6">Pilih aksi untuk slot ini.</p>
+            
+            <div class="flex justify-end gap-3">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors text-sm">Batal</button>
+                <button id="btn-confirm-action" class="px-4 py-2 bg-primary hover:bg-blue-600 rounded-lg text-white font-medium text-sm transition-colors">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="env.js"></script>
+    <script src="js/teachableMachine.js"></script>
+    <script src="js/gemini.js"></script>
+    <script src="js/dashboard.js"></script>
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>
