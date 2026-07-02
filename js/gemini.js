@@ -4,11 +4,11 @@ class GeminiService {
     static async askQuestion(context, question) {
         const modelVersion = "gemini-2.5-flash";
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelVersion}:generateContent`;
-        const headers = { 
+        const headers = {
             "Content-Type": "application/json",
             "x-goog-api-key": GEMINI_API_KEY
         };
-        
+
         const prompt = `
 You are FlowParking's AI Smart Parking Assistant. 
 You are a helpful, professional, and concise assistant.
@@ -29,13 +29,13 @@ Response (keep it concise, friendly, and directly answer the question):`;
                     contents: [{ parts: [{ text: prompt }] }]
                 })
             });
-            
+
             if (!response.ok) {
                 const errData = await response.json().catch(() => ({}));
                 console.error("Gemini API Error Detail:", errData);
                 return `Maaf, koneksi ke AI gagal. (Error: ${errData.error?.message || response.statusText || 'Pastikan API Key Valid'})`;
             }
-            
+
             const data = await response.json();
             if (data.candidates && data.candidates.length > 0) {
                 return data.candidates[0].content.parts[0].text;
